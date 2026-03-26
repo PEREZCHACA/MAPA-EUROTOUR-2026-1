@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Recorrido Artístico Mejorado por Europa</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  body { margin: 0; padding: 0; font-family: 'Georgia', serif; overflow: hidden; background-color: #f4f1ea; }
+  #map { height: 100vh; width: 100vw; }
+  .controls {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    background: rgba(255, 255, 255, 0.8);
+    padding: 15px;
+    border-radius: 30px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    text-align: center;
+    border: 2px solid #dccdc0;
+  }
+
+  button {
+    background-color: #5d9cec;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: background 0.3s, transform 0.1s;
+    font-family: 'Georgia', serif;
+  }
+  button:hover { background-color: #4a89dc; }
+  button:active { transform: scale(0.95); }
+  button.stop { background-color: #ed5565; }
+
+  /* Efectos en popup */
+  .leaflet-popup-content-wrapper {
+    background: #fdfcfc;
+    border-radius: 10px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+    max-width: 300px;
+  }
+  .leaflet-popup-tip { background: #fdfcfc; }
+  .popup-content { text-align: center; }
+  .popup-content img { width: 100%; max-width: 200px; border-radius: 5px; margin-top: 10px; border: 3px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+
+  /* Para destacar la ciudad activa */
+  .active-marker {
+    border: 3px solid red;
+    border-radius: 50%;
+    box-shadow: 0 0 10px red;
+  }
+
+  /* Panel para fotos diferidas */
+  #photoPanel {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background-color: rgba(255,255,255,0.9);
+    padding: 10px;
+    border-radius: 10px;
+    max-width: 250px;
+    max-height: 90vh;
+    overflow-y: auto;
+    font-family: 'Georgia', serif;
+    z-index: 1200;
+  }
+  #photoPanel h4 {
+    margin: 0 0 5px 0;
+  }
+  #photoPanel img {
+    width: 100%;
+    border-radius: 4px;
+    margin-bottom: 8px;
+  }
+  #addPhotoBtn {
+    margin-top: 10px;
+    padding: 8px;
+    width: 100%;
+    border-radius: 8px;
+    background-color: #4a89dc;
+    color: white;
+    border: none;
+    cursor: pointer;
+    font-family: 'Georgia', serif;
+  }
+  #addPhotoBtn:hover { background-color: #3b78c2; }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+<div class="controls">
+  <button id="playBtn" onclick="togglePlay()">▶ Iniciar Viaje</button>
+</div>
+
+<div id="photoPanel">
+  <h4>Fotos Difieras</h4>
+  <!-- Aquí se podrán agregar fotos en cualquier momento -->
+  <button id="addPhotoBtn" onclick="addDeferredPhoto()">Agregar Foto</button>
+  <div id="photosContainer"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map('map').setView([47.0, 10.0], 5);
+L.tileLayer('https://tiles.stadiamaps.com/tiles/stamen_watercolor/{z}/{x}/{y}.jpg', {
+  attribution: '&copy; <a href="https://stadiamaps.com/">Stadiamaps</a>'
+}).addTo(map);
+
+// Datos de ruta
+const route = [
+  { name: "Dortmund", lat: 51.5136, lng: 7.4653, flag: "🇩🇪", img: "https://picsum.photos/seed/dortmund/200/150" },
+  { name: "Praga", lat: 50.0755, lng: 14.4378, flag: "🇨🇿", img: "https://picsum.photos/seed/praga/200/150" },
+  { name: "Budapest", lat: 47.4979, lng: 19.0402, flag: "🇭🇺", img: "https://picsum.photos/seed/budapest/200/150" },
+  { name: "Viena", lat: 48.2082, lng: 16.3738, flag: "🇦🇹", img: "https://picsum.photos/seed/viena/200/150" },
+  { name: "Venecia", lat: 45.4408, lng: 12.3155, flag: "🇮🇹", img: "https://um.photos/seed/venecia/200/150" },
+  { name: "San Marino", lat: 43.9424, lng: 12.4578, flag: "🇸🇲", img: "https://picsum.photos/seed/sanmarino/200/150" },
+  { name: "Roma", lat: 41.9028, lng: 12.4964, flag: "🇮🇹", img: "https://picsum.photos/seed/roma/200/150" },
+  { name: "Pisa", lat: 43.7228, lng: 10.4017, flag: "🇮🇹", img: "https://picsum.photos/seed/pisa/200/150" },
+  { name: "Florencia", lat: 43.7696, lng: 11.2558, flag: "🇮🇹", img: "https://picsum.photos/seed/florencia/200/150" },
+  { name: "Mónaco", lat: 43.7384, lng: 7.4246, flag: "🇲🇨", img: "https://picsum.photos/seed/monaco/200/150" },
+  { name: "Niza", lat: 43.7102, lng: 7.2620, flag: "🇫🇷", img: "https://picsum.photos/seed/niza/200/150" },
+  { name: "Carcassonne", lat: 43.2122, lng: 2.3537, flag: "🇫🇷", img: "https://picsum.photos/seed/carcassonne/200/150" },
+  { name: "Barcelona", lat: 41.3851, lng: 2.1734, flag: "🇪🇸", img: "https://picsum.photos/seed/barcelona/200/150" },
+  { name: "París", lat: 48.8566, lng: 2.3522, flag: "🇫🇷", img: "https://picsum.photos/seed/paris/200/150" },
+  { name: "Bruselas", lat: 50.8503, lng: 4.3517, flag: "🇧🇪", img: "https://picsum.photos/seed/bruselas/200/150" },
+  { name: "Dortmund", lat: 51.5136, lng: 7.4653, flag: "🇩🇪", img: "https://picsum.photos/seed/dortmund2/200/150" }
+];
+
+const markers = [];
+const latlngs = route.map(stop => [stop.lat, stop.lng]);
+const routeLine = L.polyline(latlngs, {
+  color: '#4a89dc', 
+  weight: 6, 
+  opacity: 0.6  dashArray '15, 15',
+  lineCap: 'round'
+}).addTo(map);
+
+// Crear un círculo para la ciudad activa
+let activeCircle = null;
+
+route.forEach((stop, index) => {
+  const marker = L.marker([stop.lat, stop.lng], { title: stop.name }).addTo(map);
+  marker.bindPopup(`
+    <div class="popup-content">
+      <span class="flag">${stop.flag}</span>
+      <h3>${stop.name}</h3>
+      <p>Parada #${index + 1}</p>
+      <img src="${stop.img}" alt="Foto de ${stop.name}">
+    </div>`);
+  markers.push(marker);
+});
+
+// Variables de control
+let isPlaying = false;
+let currentIndex = 0;
+let timer = null;
+
+// Función principal para iniciar, pausar o reanudar
+function togglePlay() {
+  const btn = document.getElementById('playBtn');
+  if (isPlaying) {
+    clearInterval(timer);
+    btn.innerHTML = '▶ Iniciar Viaje';
+    btn.classList.remove('stop');
+    isPlaying = false;
+  } else {
+    if (currentIndex >= route.length) { currentIndex = 0; }
+    btn.innerHTML = '⏸ Pausar';
+    btn.classList.add('stop');
+    isPlaying = true;
+    playStep();
+    timer = setInterval(playStep, 4000);
+  }
+}
+
+function clearActiveHighlight() {
+  if (activeCircle) {
+    map.removeLayer(activeCircle);
+  }
+  // Buscar y remover resaltado anterior
+  // (opcional si quieres mantener solo uno activo)
+}
+
+function highlightCity(index) {
+  // Remove previous highlight
+  clearActiveHighlight();
+  const stop = route[index];
+  activeCircle = L.circle([stop.lat, stop.lng], {
+    radius: 30000, // 30 km
+    color: 'red',
+    fillColor: '#f03',
+    fillOpacity: 0.3,
+    weight: 2
+  }).addTo(map);
+  // Poner en centro la ciudad
+  map.flyTo([stop.lat, stop.lng], 8, { duration: 1 });
+  // Resaltar marcador
+  markers.forEach((m, i) => {
+    m.getElement().classList.remove('active-marker');
+    if (i === index) {
+      m.getElement().classList.add('active-marker');
+    }
+  });
+}
+
+// Función para mostrar en cada paso
+function playStep() {
+  if (currentIndex >= route.length) {
+    clearInterval(timer);
+    isPlaying = false;
+    document.getElementById('playBtn').innerHTML = '▶ Reiniciar Viaje';
+    document.getElementById('playBtn').classList.remove('stop');
+    map.flyTo([47.0, 10.0], 5);
+    return;
+  }
+  // Movimiento suave
+  const stop = route[currentIndex];
+  map.flyTo([stop.lat, stop.lng], 8, { duration: 2, easeLinearity: 0.2 });
+  markers[currentIndex].openPopup();
+  highlightCity(currentIndex);
+  currentIndex++;
+}
+
+// Funcionalidad para agregar fotos diferidas
+function addDeferredPhoto() {
+  const container = document.getElementById('photosContainer');
+  const img = document.createElement('img');
+  img.src = `https://picsum.photos/seed/deferred_${Date.now()}/200/150`;
+  container.appendChild(img);
+}
+
+// Puedes llamar a addDeferredPhoto() en cualquier momento para agregar fotos nuevas
+
+</script>
+</body>
+</html>
+      
